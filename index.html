@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#f6f5fc">
+<meta name="apple-mobile-web-app-title" content="墨迹">
+<title>墨迹 InkWrite · 手写生成器</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="mark.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:22px;font:15px/1.6 system-ui,sans-serif;color:#201e34;background:radial-gradient(#e3def5 1px,transparent 1px) 50% 50%/18px 18px,#f7f6fc}
+main{max-width:394px;width:100%;background:white;border:1px solid #e7e4f0;box-shadow:0 12px 40px #4f358913;padding:clamp(24px,5vw,36px);border-radius:23px}
+header{display:flex;align-items:center;gap:9px;font-size:21px;font-weight:700}header span{font-size:17px;letter-spacing:-.5px}h1{font-size:25px;margin:32px 0 0}p{margin:8px 0 22px;font-size:14px;color:#68677a}button,input{font:inherit;accent-color:#6951eb}input[type=password],button{display:block;width:100%;padding:11px 13px;border:1px solid #d8d7e4;border-radius:11px;outline-color:#7057fa}label{display:flex;gap:5px;align-items:center;margin:14px 0 21px;font-size:14px}button{border:none;background:#6649e9;color:white;cursor:pointer;font-weight:600}button:hover{background:#5437d3}progress{accent-color:#6649e9;width:100%}noscript{font-size:14px}
+</style></head>
+<body><main>
+<header><img src="mark.svg" width="37" height="37" alt="">墨迹 <span>InkWrite</span></header>
+<h1 id="heading">打开私人工作台</h1>
+<p id="message" role="status">在自己的设备上打开专属链接，或在下方粘贴访问密钥。</p>
+<progress hidden aria-label="载入中"></progress>
+<form hidden><input type="password" id="code" placeholder="专属链接或访问密钥" aria-label="专属链接或访问密钥" autocomplete="off" spellcheck="false" required>
+<label><input type="checkbox" id="remember">在这台设备上记住密钥</label>
+<button>打开墨迹</button></form>
+<noscript>请在浏览器中启用 JavaScript。</noscript>
+</main>
+<script>
+(()=>{
+'use strict';
+const parts={"face0":["2c7c20a4fb33a57f758d.bin","c5afc38d3979c110ce8d.bin","9731bcecd718f5587afb.bin"],"face1":["326b287ae36fb845f30c.bin","c295dc92ca25eb7cdd22.bin","590a8d236976afe86bf0.bin","7990d0455e4c7fcc902e.bin","5fc1345739be0a2c9fa8.bin","d22556fdf033888417d4.bin","b8d96f407688d47b6e0d.bin"],"face2":["0966198f9c6374249ccf.bin","de1d7057ec606da7fdb6.bin","7aac272df793ba9d0bcf.bin","aa0b7affc5f43aad819f.bin"],"face3":["ad759d61eb2d8a2b89e0.bin","183aa3bf72f33da6a56a.bin","e69b50e8ac5752d10a2b.bin"],"face4":["07ac4f81fbc16884a834.bin","7298afdd7d364ebf3c27.bin","5312ca66847130bdcc7a.bin"],"app":["568652af4600a94bcb24.bin"]}, field=document.querySelector('#code'), form=document.querySelector('form'), message=document.querySelector('#message'), progress=document.querySelector('progress'), title=document.querySelector('#heading'), storeName='moji-key-v1';
+const valid=k=>/^[a-zA-Z0-9_-]{43}$/.test(k);
+let saved='';
+try{saved=localStorage.getItem(storeName)||''}catch{}
+const hash=location.hash.slice(1);
+async function openInk(raw,persist){
+ if(!valid(raw)){message.textContent='密钥应为 43 位。请粘贴完整专属链接或密钥。';form.hidden=false;return}
+ title.textContent='正在打开墨迹';message.textContent='正在载入工作台…';form.hidden=true;progress.hidden=false;
+ try{
+  if(!window.crypto?.subtle)throw Error('context');
+  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(raw.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
+  async function loadPart(name){
+   const pieces=await Promise.all(parts[name].map(async file=>{
+    const res=await fetch('./'+file,{credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!res.ok)throw Error('network');
+    return res.arrayBuffer()
+   }));
+   const b=new Uint8Array(await new Blob(pieces).arrayBuffer());
+   return crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12),additionalData:new TextEncoder().encode(name)},key,b.subarray(12))
+  }
+  const html=new TextDecoder().decode(await loadPart('app'));
+  if(!html.startsWith('<!doctype html>'))throw Error('invalid');
+  if(persist){try{localStorage.setItem(storeName,raw)}catch{}}
+  field.value='';
+  if(location.search)history.replaceState(null,'',location.pathname+location.hash);
+  document.open();
+  window.inkFaceData=i=>loadPart('face'+i);
+  document.write(html);
+  document.close();
+ }catch(e){
+  title.textContent='打开私人工作台';progress.hidden=true;form.hidden=false;
+  message.textContent=e.name==='OperationError'?'密钥不正确或文件不完整，请重新粘贴专属链接。':e.message==='context'?'请使用新版浏览器通过 HTTPS 打开。':'资源加载失败，请检查网络后刷新。';
+ }
+}
+form.onsubmit=e=>{e.preventDefault();openInk(field.value.trim().split('#').pop(),document.querySelector('#remember').checked)};
+if(hash||saved)openInk(hash||saved,false);else form.hidden=false;
+})();
+</script>
+</body></html>
